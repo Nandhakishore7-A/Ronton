@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saree Pixel Editor</title>
+<style>
+:root{font:15px system-ui;color:#282328;background:#f6f1eb}*{box-sizing:border-box}body{margin:0}header{padding:22px max(20px,4vw);background:#482432;color:#fff}h1,h2,p{margin:0 0 12px}h2{font-size:18px}main{display:grid;grid-template-columns:minmax(360px,540px) minmax(310px,1fr);gap:18px;padding:20px max(20px,4vw)}section{background:#fff;border:1px solid #ddd0c8;border-radius:10px;padding:16px;margin-bottom:14px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}label{display:block;margin:7px 0}input,select,button{font:inherit}input[type=number]{width:80px}button,select,input[type=number]{padding:5px;border-radius:5px;border:1px solid #b7a6aa;background:white}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.primary{background:#671f39;color:white;border-color:#671f39}small{color:#62535c}#patches{width:100%;margin-bottom:8px}#preview{height:68vh;overflow:auto;background:#e2d9d1;border:1px solid #cbbfb9}canvas{display:block;image-rendering:pixelated;max-width:none}#status{min-height:2em;font-weight:600}fieldset{border:1px solid #ded1ce;margin:8px 0;padding:8px}@media(max-width:810px){main{grid-template-columns:1fr}}
+
+#artPreview{overflow:auto;max-height:350px;background:#eee5db;border:1px solid #cbbfb9}
+#artCanvas{touch-action:none;cursor:crosshair}.stage{position:relative;width:max-content}
+#outline{position:absolute;border:2px dashed #db267a;pointer-events:none}
+#canvas{touch-action:none}#studio small{display:block;margin-top:7px}#brush{width:90px}
+</style>
+<header><h1>Saree Pixel Editor</h1><p>Place image patches on a loom bitmap using exact coordinates.</p></header>
+<main>
+<div>
+<section><h2>1. Open a base bitmap</h2><input type="file" id="base" accept=".bmp"><p><small>Use an uncompressed 1-bit 1552 × 6821 BMP such as SB-09A.</small></p></section>
+<section><h2>2. Add and position images</h2>
+<input type="file" id="images" multiple accept="image/*,.bmp"><p><small>Add photos or screenshots from your computer. Each image is editable and movable on its own.</small></p>
+<select id="patches" size="4" aria-label="Image patches"></select>
+<div class="row"><button id="up">Move earlier</button><button id="down">Move later</button><button id="remove">Remove patch</button></div>
+<fieldset id="fields" disabled>
+<legend>Selected patch</legend>
+<div class="row"><label>X <input id="x" type="number" min="0"></label><label>Y <input id="y" type="number" min="0"></label><label>Width <input id="w" type="number" min="1"></label><label>Height <input id="h" type="number" min="1"></label></div>
+<div class="row"><label>Crop X <input id="sx" type="number" min="0"></label><label>Crop Y <input id="sy" type="number" min="0"></label><label>Crop width <input id="sw" type="number" min="1"></label><label>Crop height <input id="sh" type="number" min="1"></label></div>
+<label>Pixel rule <select id="mode"><option value="weave">Saree motif on separator rows</option><option value="exact">Exact black and white</option><option value="threshold">Convert artwork to black and white</option></select></label>
+<label>Motif tone <select id="tone"><option value="dark">Dark areas</option><option value="light">Light areas</option></select></label>
+<label>Motif repeat <input id="repeat" type="text" size="14" maxlength="32" pattern="[01]+" title="Use 1 for a black pixel and 0 for a skipped pixel"></label><small>The starting repeat is for testing. Set your approved mill repeat before production.</small>
+<label>Brightness cutoff <input id="cut" type="number" min="1" max="255"></label>
+<label><input id="ink" type="checkbox"> Place black pixels only</label>
+<label><input id="enabled" type="checkbox"> Include this patch</label>
+<button id="apply" class="primary">Apply settings</button>
+<section id="studio"><h2>Photo cleanup studio</h2>
+<div class="row"><label>Tool <select id="brushMode"><option value="erase">Erase</option><option value="restore">Restore</option></select></label><label>Brush size <input id="brush" type="range" min="3" max="160" value="28"></label></div>
+<div class="row"><button id="undo">Undo stroke</button><button id="resetMask">Reset cleanup</button><label><input id="maskView" type="checkbox"> Show motif mask</label></div>
+<div id="artPreview"><canvas id="artCanvas" aria-label="Selected photo. Drag to erase or restore areas."></canvas></div>
+<small>Drag over unwanted areas to remove them. The background shows through. Use the crop fields above for clean rectangular edges.</small>
+</section>
+</fieldset>
+<small>X and Y start at zero. Hook 1212 is X = 1211. Later patches cover earlier patches. Exact mode keeps crop pixels at their original size.</small>
+</section>
+<section><h2>3. Save your work</h2>
+<div class="row"><button class="primary" id="export">Download 1-bit BMP</button><button id="save">Save editable project</button></div>
+<label>Reopen project <input id="project" type="file" accept=".json"></label>
+<label><input id="blank" type="checkbox"> Clear existing motifs on editable separator rows</label>
+<small>Use this with the original SB-09A to start from a blank weave. Use an already blank blueprint with this option off.</small><br>
+<small>The project includes the base, images, and placement settings. The BMP export keeps the selvedges and control columns from the base.</small>
+</section>
+</div>
+<section><h2>Pixel preview</h2>
+<div class="row"><label>Zoom <select id="zoom"><option value=".24">Overview</option><option value=".5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label><button id="jump">Show patch</button><span id="position">X — Y —</span></div>
+<p id="status" role="status">Open a base BMP to begin.</p><small>Click a motif to select it, then drag to move it. Use the fields for exact pixel placement.</small>
+<div id="preview"><div class="stage"><canvas id="canvas" width="1552" height="6821" aria-label="Weave blueprint preview"></canvas><div id="outline" hidden></div></div></div>
+</section>
+</main>
+<script>
+const width=1552,height=6821,stride=196,first=12,last=1428;
+const $=id=>document.getElementById(id);
+const fieldNames=['x','y','w','h','sx','sy','sw','sh','cut','mode','ink','enabled','tone','repeat'];
+const canvas=$('canvas'), ctx=canvas.getContext('2d');
+let base=null, patches=[], selected=-1, result=null;
+function parseBMP(bytes){
+  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(bytes.length<62 || d.getUint16(0)!==0x424d || d.getUint32(14,true)!==40 ||
+     d.getInt32(18,true)!==width || Math.abs(d.getInt32(22,true))!==height ||
+     d.getUint16(26,true)!==1 || d.getUint16(28,true)!==1 || d.getUint32(30,true)!==0)
+    throw Error('Choose an uncompressed 1-bit BMP measuring 1552 × 6821.');
+  const offset=d.getUint32(10,true);
+  const palette=[0,0,0,255,255,255];
+  if(offset<62 || offset+stride*height>bytes.length ||
+     !palette.every((v,i)=>bytes[54+i+(i>=3?1:0)]===v))
+    throw Error('The base needs the standard black-and-white palette and complete pixel data.');
+  return {bytes,offset,bottomUp:d.getInt32(22,true)>0};
+}
+function rowStart(file,y){return file.offset+(file.bottomUp?height-1-y:y)*stride}
+function separatorRows(file){
+  const candidates=[];
+  for(let y=0;y<height;y++){
+    const start=rowStart(file,y);
+    const feeder=file.bytes[start+192], control=file.bytes[start+193];
+    if((feeder===0xbf||feeder===0xdf)&&control===0)candidates.push(y);
+  }
+  const editable=new Uint8Array(height);
+  candidates.slice(2,-2).forEach(y=>{editable[y]=1});
+  return editable;
+}
+function writeBit(file,start,x,white){
+  const i=start+(x>>3), bit=128>>(x&7);
+  file.bytes[i]=white?file.bytes[i]|bit:file.bytes[i]&~bit;
+}
+function clearedPhoto(patch){
+  const photo=document.createElement('canvas');
+  photo.width=patch.image.width;photo.height=patch.image.height;
+  const target=photo.getContext('2d');
+  target.drawImage(patch.image,0,0);
+  const mask=document.createElement('canvas');
+  mask.width=photo.width;mask.height=photo.height;
+  const pen=mask.getContext('2d');
+  for(const stroke of patch.strokes){
+    pen.globalCompositeOperation=stroke.erase?'source-over':'destination-out';
+    pen.lineWidth=stroke.size;
+    pen.lineCap=pen.lineJoin='round';
+    const [start,...rest]=stroke.points;
+    pen.beginPath();
+    pen.moveTo(...start);
+    if(!rest.length)pen.lineTo(start[0]+.01,start[1]);
+    for(const point of rest)pen.lineTo(...point);
+    pen.stroke();
+  }
+  target.globalCompositeOperation='destination-out';
+  target.drawImage(mask,0,0);
+  return photo;
+}
+function applyPatch(file, patch){
+  if(!patch.enabled)return;
+  const {x,y,w,h,sx,sy,sw,sh,cut,mode,ink,image}=patch;
+  if([x,y,w,h,sx,sy,sw,sh,cut].some(n=>!Number.isSafeInteger(n)) ||
+     x<first||y<0||w<1||h<1||x+w>last||y+h>height||
+     sx<0||sy<0||sw<1||sh<1||sx+sw>image.width||sy+sh>image.height||cut<1||cut>255)
+    throw Error(patch.name+': keep the placement inside X 12–1427 and Y 0–6820, and the crop inside the image.');
+  if(mode==='exact'&&(w!==sw||h!==sh))
+    throw Error(patch.name+': exact placement needs the same crop and output size.');
+  if(mode==='weave'&&!/^[01]{1,32}$/.test(patch.repeat))
+    throw Error(patch.name+': enter a repeat with 1 for black and 0 for a skipped pixel.');
+  const patchCanvas=document.createElement('canvas');
+  patchCanvas.width=w;patchCanvas.height=h;
+  const pc=patchCanvas.getContext('2d',{willReadFrequently:true});
+  pc.imageSmoothingEnabled=false;
+  pc.drawImage(patch.strokes.length?clearedPhoto(patch):image,sx,sy,sw,sh,0,0,w,h);
+  const data=pc.getImageData(0,0,w,h).data;
+  for(let dy=0;dy<h;dy++){
+    if(mode==='weave'&&!file.editable[y+dy])continue;
+    const start=rowStart(file,y+dy);
+    for(let dx=0;dx<w;dx++){
+      const i=(dy*w+dx)*4;
+      if(data[i+3]===0 || (mode==='weave'&&data[i+3]<128))continue;
+      if(mode==='exact'&&(data[i+3]!==255||data[i]!==data[i+1]||data[i]!==data[i+2]||(data[i]!==0&&data[i]!==255)))
+        throw Error(patch.name+': the crop contains color or gray pixels. Choose the conversion rule or edit the patch in Paint.');
+      const alpha=mode==='weave'?1:data[i+3]/255;
+      const light=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)*alpha+255*(1-alpha);
+      const white=mode==='exact'?data[i]===255:light>=cut;
+      const col=x+dx;
+      if(mode==='weave'){
+        const motif=patch.tone==='light'?white:!white;
+        if(motif&&patch.repeat[(col+Math.floor((y+dy)/2))%patch.repeat.length]==='1')
+          writeBit(file,start,col,false);
+      }else if(!ink||!white){
+        writeBit(file,start,col,white);
+      }
+    }
+  }
+}
+function render(){
+  result=null;
+  $('export').disabled=true;
+  if(!base)return;
+  try{
+    const preview={...base,bytes:base.bytes.slice()};
+    preview.editable=separatorRows(base);
+    if($('blank').checked){
+      for(let y=0;y<height;y++){
+        if(!preview.editable[y])continue;
+        const start=rowStart(preview,y);
+        for(let x=first;x<last;x++)writeBit(preview,start,x,true);
+      }
+    }
+    patches.forEach(p=>applyPatch(preview,p));
+    const pixels=ctx.createImageData(width,height);
+    const words=new Uint32Array(pixels.data.buffer);
+    for(let y=0;y<height;y++){
+      const start=rowStart(preview,y);
+      for(let x=0;x<width;x++)
+        words[y*width+x]=preview.bytes[start+(x>>3)]&(128>>(x&7))?0xffffffff:0xff000000;
+    }
+    ctx.putImageData(pixels,0,0);
+    result=preview.bytes;
+    $('export').disabled=false;
+    drawOutline();
+    $('status').textContent='1552 × 6821 · 1-bit BMP · '+patches.filter(p=>p.enabled).length+' active patches';
+  }catch(error){$('status').textContent=error.message+' Preview shows the last valid result.'}
+}
+function loadImage(url){
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    image.onload=()=>resolve(image);
+    image.onerror=()=>reject(Error('An image could not be opened.'));
+    image.src=url;
+  });
+}
+function dataURL(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(Error('The selected file could not be read.'));
+    reader.readAsDataURL(file);
+  });
+}
+function download(name,blob){
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function refresh(){
+  $('patches').replaceChildren(...patches.map((p,i)=>new Option((p.enabled?'':'[off] ')+p.name,i)));
+  $('patches').selectedIndex=selected;
+  const p=patches[selected];
+  $('fields').disabled=!p;
+  $('jump').disabled=!p;
+  $('remove').disabled=!p;
+  $('up').disabled=selected<1;
+  $('down').disabled=!p||selected===patches.length-1;
+  $('save').disabled=!base;
+  if(!p){drawArt();drawOutline();return;}
+  for(const key of fieldNames){
+    const input=$(key);
+    if(input.type==='checkbox')input.checked=p[key];else input.value=p[key];
+  }
+  drawArt();drawOutline();
+}
+$('base').onchange=async event=>{
+  try{
+    const file=event.target.files[0];if(!file)return;
+    const original=parseBMP(new Uint8Array(await file.arrayBuffer()));
+    base={...original,url:await dataURL(file)};
+    refresh();render();
+  }catch(error){$('status').textContent=error.message}
+  finally{event.target.value=''}
+};
+$('images').onchange=async event=>{
+  try{
+    const additions=[];
+    for(const file of event.target.files){
+      const url=await dataURL(file),image=await loadImage(url);
+      const w=Math.min(last-first,image.width),h=Math.min(height,image.height);
+      additions.push({name:file.name,url,image,x:first,y:0,w,h,sx:0,sy:0,sw:w,sh:h,mode:'weave',cut:128,ink:false,enabled:false,tone:'dark',repeat:'111110',strokes:[]});
+    }
+    if(additions.length){patches.push(...additions);selected=patches.length-1;refresh();render()}
+  }catch(error){$('status').textContent=error.message}
+  finally{event.target.value=''}
+};
+$('patches').onchange=()=>{selected=$('patches').selectedIndex;refresh()};
+$('apply').onclick=()=>{
+  const p=patches[selected];if(!p)return;
+  for(const key of fieldNames){
+    const input=$(key);
+    p[key]=input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value;
+  }
+  refresh();render();
+};
+$('remove').onclick=()=>{patches.splice(selected,1);selected=Math.min(selected,patches.length-1);refresh();render()};
+function move(delta){
+  const target=selected+delta;
+  [patches[selected],patches[target]]=[patches[target],patches[selected]];
+  selected=target;refresh();render();
+}
+$('up').onclick=()=>move(-1);$('down').onclick=()=>move(1);
+$('export').onclick=()=>{if(result)download('Saree-Edited-1552x6821.bmp',new Blob([result],{type:'image/bmp'}))};
+$('save').onclick=()=>{
+  if(!base)return;
+  const project={version:1,base:base.url,blank:$('blank').checked,patches:patches.map(({image,...p})=>p)};
+  download('Saree-Project.json',new Blob([JSON.stringify(project)],{type:'application/json'}));
+};
+$('project').onchange=async event=>{
+  try{
+    const file=event.target.files[0];if(!file)return;
+    const project=JSON.parse(await file.text());
+    if(project.version!==1||!Array.isArray(project.patches)||typeof project.base!=='string'||!project.base.startsWith('data:'))
+      throw Error('Choose a project saved by Saree Pixel Editor.');
+    const candidate=parseBMP(new Uint8Array(await (await fetch(project.base)).arrayBuffer()));
+    const restored=await Promise.all(project.patches.map(async p=>{
+      if(typeof p.url!=='string'||!p.url.startsWith('data:'))throw Error('Project images must be embedded.');
+      return {tone:'dark',repeat:'111110',strokes:[],...p,image:await loadImage(p.url)};
+    }));
+    base={...candidate,url:project.base};$('blank').checked=Boolean(project.blank);patches=restored;selected=patches.length?0:-1;
+    refresh();render();
+  }catch(error){$('status').textContent=error.message}
+  finally{event.target.value=''}
+};
+const art=$('artCanvas');
+let brushStroke=null,drag=null;
+function drawArt(){
+  const p=patches[selected];
+  if(!p){art.width=0;art.height=0;return;}
+  const scale=Math.min(1,455/p.image.width,330/p.image.height);
+  art.width=Math.max(1,Math.round(p.image.width*scale));
+  art.height=Math.max(1,Math.round(p.image.height*scale));
+  const c=art.getContext('2d',{willReadFrequently:true});
+  c.drawImage(p.strokes.length?clearedPhoto(p):p.image,0,0,art.width,art.height);
+  if(!$('maskView').checked)return;
+  const data=c.getImageData(0,0,art.width,art.height);
+  const cut=$('cut').valueAsNumber||128;
+  for(let i=0;i<data.data.length;i+=4){
+    const v=data.data[i]*.2126+data.data[i+1]*.7152+data.data[i+2]*.0722;
+    const shape=data.data[i+3]>=128&&($('tone').value==='light'?v>=cut:v<cut);
+    data.data.fill(shape?0:255,i,i+3);
+    data.data[i+3]=255;
+  }
+  c.putImageData(data,0,0);
+}
+function artPoint(e,p){
+  const r=art.getBoundingClientRect();
+  return [(e.clientX-r.left)*p.image.width/r.width,(e.clientY-r.top)*p.image.height/r.height];
+}
+art.onpointerdown=e=>{
+  const p=patches[selected];if(!p||e.button!==0)return;
+  art.setPointerCapture(e.pointerId);
+  brushStroke={erase:$('brushMode').value==='erase',size:Number($('brush').value)*p.image.width/art.width,points:[artPoint(e,p)]};
+  p.strokes.push(brushStroke);drawArt();
+};
+art.onpointermove=e=>{if(brushStroke){brushStroke.points.push(artPoint(e,patches[selected]));drawArt()}};
+art.onpointerup=art.onpointercancel=()=>{if(brushStroke){brushStroke=null;render()}};
+$('undo').onclick=()=>{const p=patches[selected];if(p){p.strokes.pop();drawArt();render()}};
+$('resetMask').onclick=()=>{const p=patches[selected];if(p){p.strokes=[];drawArt();render()}};
+$('maskView').onchange=$('tone').onchange=$('cut').oninput=drawArt;
+$('blank').onchange=render;
+function drawOutline(){
+  const p=patches[selected],box=$('outline');
+  box.hidden=!p||!base;
+  if(box.hidden)return;
+  const scale=zoom();
+  Object.assign(box.style,{left:p.x*scale+'px',top:p.y*scale+'px',width:p.w*scale+'px',height:p.h*scale+'px'});
+}
+function canvasPoint(e){
+  const r=canvas.getBoundingClientRect();
+  return [(e.clientX-r.left)*width/r.width,(e.clientY-r.top)*height/r.height];
+}
+canvas.onpointerdown=e=>{
+  if(!base||e.button!==0)return;
+  const [x,y]=canvasPoint(e);
+  const hit=patches.findLastIndex(p=>p.enabled&&x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h);
+  if(hit<0)return;
+  selected=hit;refresh();
+  const p=patches[hit];
+  drag={p,dx:x-p.x,dy:y-p.y};
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove=e=>{
+  const [x,y]=canvasPoint(e);
+  $('position').textContent='X '+Math.floor(x)+' · Y '+Math.floor(y);
+  if(!drag)return;
+  const {p,dx,dy}=drag;
+  p.x=Math.max(first,Math.min(last-p.w,Math.round(x-dx)));
+  p.y=Math.max(0,Math.min(height-p.h,Math.round(y-dy)));
+  $('x').value=p.x;$('y').value=p.y;
+  drawOutline();
+};
+canvas.onpointerup=canvas.onpointercancel=()=>{if(drag){drag=null;render()}};
+function zoom(){return Number($('zoom').value)}
+$('zoom').onchange=()=>{canvas.style.width=width*zoom()+'px';canvas.style.height=height*zoom()+'px';drawOutline()};
+$('jump').onclick=()=>{const p=patches[selected];if(p)$('preview').scrollTo(Math.max(0,p.x*zoom()-30),Math.max(0,p.y*zoom()-30))};
+$('zoom').onchange();refresh();$('export').disabled=true;
+</script>
+</html>
+
