@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ronton</title>
+<title>Saree Pixel Editor</title>
 <style>
 :root{font:15px system-ui;color:#282328;background:#f6f1eb}*{box-sizing:border-box}body{margin:0}header{padding:22px max(20px,4vw);background:#482432;color:#fff}h1,h2,p{margin:0 0 12px}h2{font-size:18px}main{display:grid;grid-template-columns:minmax(360px,540px) minmax(310px,1fr);gap:18px;padding:20px max(20px,4vw)}section{background:#fff;border:1px solid #ddd0c8;border-radius:10px;padding:16px;margin-bottom:14px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}label{display:block;margin:7px 0}input,select,button{font:inherit}input[type=number]{width:80px}button,select,input[type=number]{padding:5px;border-radius:5px;border:1px solid #b7a6aa;background:white}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.primary{background:#671f39;color:white;border-color:#671f39}small{color:#62535c}#patches{width:100%;margin-bottom:8px}#preview{height:68vh;overflow:auto;background:#e2d9d1;border:1px solid #cbbfb9}canvas{display:block;image-rendering:pixelated;max-width:none}#status{min-height:2em;font-weight:600}fieldset{border:1px solid #ded1ce;margin:8px 0;padding:8px}@media(max-width:810px){main{grid-template-columns:1fr}}
 
@@ -11,7 +11,7 @@
 #outline{position:absolute;border:2px dashed #db267a;pointer-events:none}
 #canvas{touch-action:none}#studio small{display:block;margin-top:7px}#brush{width:90px}
 </style>
-<header><h1>Saree Pixel Editor</h1><p>Place image patches on a loom bitmap using exact coordinates.</p></header>
+<header><h1>Ronton</h1><p>Powered by NK</p></header>
 <main>
 <div>
 <section><h2>1. Open a base bitmap</h2><input type="file" id="base" accept=".bmp"><p><small>Use an uncompressed 1-bit 1552 × 6821 BMP such as SB-09A.</small></p></section>
